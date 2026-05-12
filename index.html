@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>vamo conversa</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{
+  width:100%;height:100%;overflow:hidden;
+  background:#0a0f08;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+  user-select:none;-webkit-user-select:none;
+}
+#game{position:relative;width:100%;height:100%}
+
+/* ─── ROOM ─────────────────────────────────── */
+#room-area{
+  position:absolute;top:0;left:0;right:0;
+  bottom:48px;
+  overflow:hidden;
+}
+#room-canvas{display:block;width:100%;height:100%}
+
+/* ─── CHARS ──────────────────────────────────*/
+#chars-layer{
+  position:absolute;inset:0;pointer-events:none;
+  background:transparent;
+}
+.cimg{
+  position:absolute;
+  image-rendering:pixelated;
+  image-rendering:-moz-crisp-edges;
+  image-rendering:crisp-edges;
+  mix-blend-mode:screen;
+  transform:translateX(-50%);
+}
+
+/* ─── BUBBLES ─────────────────────────────── */
+#bubbles-layer{position:absolute;inset:0;pointer-events:none;z-index:10;}
+.bubble{
+  position:absolute;
+  background:#fff;border:2px solid #333;
+  border-radius:4px 10px 10px 10px;
+  padding:5px 8px 6px;
+  max-width:150px;min-width:50px;
+  display:flex;align-items:flex-start;gap:5px;
+  transform:translateX(-50%);
+  box-shadow:2px 3px 0 rgba(0,0,0,.2);
+}
+.bubble-latest::before{content:'';position:absolute;bottom:-11px;left:50%;transform:translateX(-50%);border-top:10px solid #333;border-left:6px solid transparent;border-right:6px solid transparent;}
+.bubble-latest::after{content:'';position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);border-top:8px solid #fff;border-left:5px solid transparent;border-right:5px solid transparent;}
+.bav{width:26px;height:26px;border:1.5px solid #333;border-radius:3px;overflow:hidden;background:#000;flex-shrink:0;}
+.bav img{height:140%;width:auto;margin-top:-10%;image-rendering:pixelated;}
+.bubble-name{font-family:'Courier New',monospace;font-size:9px;font-weight:bold;margin-bottom:2px;}
+.bubble-name-e{color:#8a2a2a;}.bubble-name-d{color:#1a4a7a;}
+.bubble-txt{font-family:Arial,sans-serif;font-size:12px;color:#111;line-height:1.35;word-break:break-word;}
+
+/* ─── BOTTOM BAR ─────────────────────────── */
+#bottom-bar{
+  position:absolute;bottom:0;left:0;right:0;height:48px;
+  background:linear-gradient(180deg,#e2e2e2,#c8c8c8);
+  border-top:2px solid #aaa;
+  display:flex;align-items:center;padding:0 10px;gap:8px;
+  z-index:20;
+}
+.bar-icon{
+  width:26px;height:26px;background:#888;border:1px solid #555;
+  border-radius:4px;display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+#chat-fake{
+  flex:1;height:34px;background:#fff;border:1px solid #bbb;border-radius:17px;
+  padding:0 14px;font-family:Arial,sans-serif;font-size:13px;color:#999;
+  display:flex;align-items:center;
+}
+
+/* ─── TAP HINT ───────────────────────────── */
+#tap-hint{
+  position:absolute;bottom:62px;left:50%;transform:translateX(-50%);
+  background:rgba(0,0,0,.72);color:#fff;
+  padding:7px 18px;border-radius:20px;
+  font-family:'Courier New',monospace;font-size:10px;
+  animation:blk 1s ease-in-out infinite;
+  z-index:30;white-space:nowrap;pointer-events:none;display:none;
+}
+@keyframes blk{0%,100%{opacity:.9}50%{opacity:.2}}
+
+/* ─── START ──────────────────────────────── */
+#start{
+  position:absolute;inset:0;background:#060d06;z-index:100;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  cursor:pointer;
+}
+.s-title{font-family:'Courier New',monospace;color:#a0cc88;font-size:13px;text-align:center;line-height:2.3;letter-spacing:1px}
+.s-heart{font-size:52px;color:#ff85b3;animation:hb 1.1s ease-in-out infinite;display:block}
+@keyframes hb{0%,100%{transform:scale(1);filter:drop-shadow(0 0 6px rgba(255,133,179,.3))}50%{transform:scale(1.28);filter:drop-shadow(0 0 22px rgba(255,133,179,.8))}}
+.s-prompt{font-family:monospace;color:rgba(160,204,136,.45);font-size:10px;animation:blk 1.6s infinite}
+
+/* ─── HEARTS ──────────────────────────────── */
+@keyframes fheart{0%{transform:translateY(0)scale(.7)rotate(-10deg);opacity:.9}100%{transform:translateY(-200px)scale(1.3)rotate(15deg);opacity:0}}
+.fh{position:absolute;pointer-events:none;animation:fheart 3.2s ease-out forwards;font-size:18px;z-index:5}
+</style>
+</head>
+<body>
+<div id="game">
+
+  <div id="start">
+    <div class="s-title">uma homenagem<br>pra você</div>
+    <span class="s-heart">♡</span>
+    <div class="s-prompt">toque em qualquer lugar para começar</div>
+  </div>
+
+  <div id="room-area">
+    <canvas id="room-canvas"></canvas>
+    <div id="chars-layer"></div>
+    <div id="bubbles-layer"></div>
+  </div>
+
+  <div id="bottom-bar">
+    <div class="bar-icon">
+      <svg width="14" height="12" viewBox="0 0 14 12" fill="none">
+        <rect x=".5" y=".5" width="13" height="9" rx="1.5" fill="#b0b0b0" stroke="#666"/>
+        <rect x="2.5" y="2.5" width="9" height="1.5" rx=".75" fill="#777"/>
+        <rect x="2.5" y="5.5" width="6" height="1.5" rx=".75" fill="#777"/>
+        <path d="M6 9.5v2M4 11.5h6" stroke="#666" stroke-width="1.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div id="chat-fake">Fale aqui...</div>
+    <span style="font-size:22px;line-height:1">😎</span>
+  </div>
+
+  <div id="tap-hint">toque para continuar ♡</div>
+  <audio id="music" loop preload="auto"><source src="music.mp3" type="audio/mpeg"></audio>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+//  IMAGES
+// ═══════════════════════════════════════
+const IMG = {};
+const SRCS = {
+  eStand:'habboparado.png',
+  eWalk1:'anda1.png',
+  eWalk2:'anda2.png',
+  eWave1:'aceno1.png',
+  eWave2:'aceno2.png',
+  eSide :'elizadelado.png',
+  dStand:'dylanparado.png',
+  dWalk1:'dylananda2.png',
+  dWalk2:'dylanparado.png',
+  dSide :'dylandelado.png',
+};
+function loadImgs(){
+  return Promise.all(Object.entries(SRCS).map(([k,src])=>
+    new Promise(r=>{const i=new Image();i.onload=()=>{IMG[k]=i;r()};i.onerror=r;i.src=src})
+  ));
+}
+
+// ═══════════════════════════════════════
+//  SCRIPT
+// ═══════════════════════════════════════
+const SCRIPT=[
+  {t:'walk_e'},
+  {t:'wave_on'},
+  {t:'msg',who:'e',text:'olar'},
+  {t:'msg',who:'e',text:'oq eu to fazenu aqui?'},
+  {t:'pause',ms:500},
+  {t:'wave_off'},
+  {t:'pause',ms:400},
+  {t:'walk_d'},
+  {t:'msg',who:'d',text:':O'},
+  {t:'msg',who:'d',text:'ei',tap:true},
+  {t:'msg',who:'d',text:'eieieieiei',tap:true},
+  {t:'msg',who:'d',text:'dentre tantas pessoas, dentre tantas possibilidades ta ai vc,',tap:true},
+  {t:'msg',who:'d',text:' escolhida. voce foi a escolhida pra estrear todo o seu sucesso',tap:true},
+  {t:'msg',who:'d',text:'sabe quando você tá num lugar cheio de gente',tap:true},
+  {t:'msg',who:'d',text:'e mesmo assim os olhos param num ponto só? essa é voce',tap:true},
+  {t:'msg',who:'d',text:'essa é a sua essencia',tap:true},
+  // viram de lado
+  {t:'sprites',eKey:'eSide',dKey:'dSide'},
+  {t:'msg',who:'e',text:" '_' "},
+  {t:'msg',who:'d',text:'então...',tap:true},
+  {t:'msg',who:'d',text:'eu precisava te falar',tap:true},
+  {t:'msg',who:'d',text:'foi aqui, nesse jogo esquisito que eu te conheci',tap:true},
+  {t:'msg',who:'d',text:'e desde então muita coisa mudou',tap:true},
+  {t:'msg',who:'d',text:'e eu n poderia estar mais feliz do que te acompanhar nessa jornada',tap:true},
+  {t:'msg',who:'d',text:'você mudou muito, sabia?',tap:true},
+  {t:'msg',who:'d',text:'voce esta prestes a se formar, se provou várias vezes',tap:true},
+  {t:'msg',who:'d',text:'cresceu, amadureceu, você anda se transformando constantemente',tap:true},
+  {t:'msg',who:'d',text:'mas mesmo depois de tantas nuances, depois de tantas desavenças ',tap:true},
+   {t:'msg',who:'d',text:'q ja te vieram, de incertezas... continua sendo a mesma pessoa especial de sempre',tap:true},
+   {t:'msg',who:'e',text:':[',tap:true},
+  {t:'msg',who:'d',text:'a mesma que eu conheci. voce me impressionava, dia após dias, isso também nao mudou',tap:true},
+  {t:'msg',who:'d',text:'me fazia rir nos momentos mais estranhos e ate hoje faz.',tap:true},
+  {t:'msg',who:'d',text:' me mostrando as suas pequenas até as grandes conquistas',tap:true},
+  {t:'msg',who:'d',text:'eu espero que quando você for, caso aja',tap:true},
+  {t:'msg',who:'d',text:'a menor chance de você se ansiar, de você pensar que não é boa o suficiente',tap:true},
+  {t:'msg',who:'d',text:'independente dos resultados, você é grandiosa. você é boa, você é ótima no que faz',tap:true},
+  {t:'msg',who:'d',text:'você sempre me mostrou que é capaz, mesmo que constantemente apedrejada',tap:true},
+  {t:'msg',who:'d',text:'e eu desconheço quem mereça tanto',tap:true},
+  {t:'msg',who:'d',text:'quanto você no sentido de ganhar isso.',tap:true},
+  {t:'msg',who:'d',text:'de conseguir suas oportunidades',tap:true},
+  {t:'msg',who:'d',text:'e de parar de pensar que está atrasada',tap:true},
+  {t:'msg',who:'d',text:'na sua vida. você está a caminho',tap:true},
+  {t:'msg',who:'d',text:'de viver aquilo q sempre sonhou. eu confio em vc, ok?',tap:true},
+  {t:'msg',who:'e',text:'*queria ser rica*'},
+  {t:'msg',who:'d',text:'*abraça*',tap:true},
+  {t:'msg',who:'e',text:'*peida*'},
+  // viram de frente
+  {t:'sprites',eKey:'eStand',dKey:'dStand'},
+  {t:'msg',who:'d',text:'......',tap:true},
+  {t:'msg',who:'d',text:'tá, só nao esqueça do quão espetacular você é',tap:true},
+  {t:'msg',who:'d',text:'só não esqueça de quem você nasceu pra ser',tap:true},
+  {t:'msg',who:'d',text:'das promessas de infância sua',tap:true},
+  {t:'msg',who:'d',text:'você é um orgulho e inspiração em pessoa',tap:true},
+  {t:'msg',who:'d',text:'e sempre que esse mundão grande',tap:true},
+  {t:'msg',who:'d',text:'que você está construindo tremer',tap:true},
+  {t:'msg',who:'d',text:'ou mostrar rupturas',tap:true},
+  {t:'msg',who:'d',text:'conte comigo pro que for. eu acredito em você',tap:true},
+  {t:'msg',who:'d',text:'estou cheio de orgulho de você e de quem você se tornou',tap:true},
+  {t:'msg',who:'d',text:'você não poderia ter ido melhor',tap:true},
+  {t:'msg',who:'d',text:'e estou ansioso pros próximos capítulos da sua jornada',tap:true},
+  {t:'msg',who:'d',text:'boa sorte, de verdade. eu estou lá na frente (mesmo em outro canto)',tap:true},
+  {t:'msg',who:'d',text:'torcendo por você. eu espero que esses momentos dificeis',tap:true},
+  {t:'msg',who:'d',text:'finalmente sejam recompensados a você',tap:true},
+  {t:'msg',who:'d',text:'fico feliz que ainda posso presenciar você brilhar',tap:true},
+  // finale
+  {t:'msg',who:'d',text:'boa sorte, cerejinha. já deu certo :] ',tap:true},
+  {t:'wave_on'},
+  {t:'msg',who:'e',text:':D'},
+  {t:'end'},
+];
+
+// ═══════════════════════════════════════
+//  LAYOUT
+// ═══════════════════════════════════════
+let W,H,ROOM_H,CHAR_H,eFX,eFY,dFX,dFY;
+function calcLayout(){
+  W=window.innerWidth; H=window.innerHeight;
+  ROOM_H=H-48;
+  CHAR_H=Math.round(ROOM_H*.44);
+  eFX=W*.37; eFY=Math.round(ROOM_H*.90);
+  dFX=W*.63; dFY=Math.round(ROOM_H*.90);
+}
+
+// ═══════════════════════════════════════
+//  ROOM DRAW
+// ═══════════════════════════════════════
+const roomCanvas=document.getElementById('room-canvas');
+const rctx=roomCanvas.getContext('2d');
+
+function drawRoom(){
+  const dpr=window.devicePixelRatio||1;
+  roomCanvas.width=W*dpr; roomCanvas.height=ROOM_H*dpr;
+  roomCanvas.style.width=W+'px'; roomCanvas.style.height=ROOM_H+'px';
+  rctx.setTransform(dpr,0,0,dpr,0,0);
+
+  // base
+  rctx.fillStyle='#1c2814';
+  rctx.fillRect(0,0,W,ROOM_H);
+
+  // iso tiles
+  const tw=50,th=26;
+  const cols=Math.ceil(W/tw)+4, rows=Math.ceil(ROOM_H/th)+4;
+  for(let r=-1;r<rows;r++){
+    for(let c=-1;c<cols;c++){
+      const x=c*tw+((r&1)?tw/2:0), y=r*th;
+      rctx.fillStyle=(r+c)%2===0?'#516635':'#435827';
+      rctx.fillRect(x,y,tw,th);
+      rctx.strokeStyle='rgba(0,0,0,.15)'; rctx.lineWidth=.5;
+      rctx.strokeRect(x+.25,y+.25,tw-.5,th-.5);
+    }
+  }
+
+  // decorative mobis
+  const items=[
+    {x:W*.12,y:ROOM_H*.55,s:17,k:'rose'},
+    {x:W*.88,y:ROOM_H*.52,s:17,k:'rose'},
+    {x:W*.20,y:ROOM_H*.28,s:13,k:'heart'},
+    {x:W*.80,y:ROOM_H*.28,s:13,k:'heart'},
+    {x:W*.50,y:ROOM_H*.16,s:15,k:'rose'},
+    {x:W*.06,y:ROOM_H*.74,s:11,k:'candle'},
+    {x:W*.94,y:ROOM_H*.74,s:11,k:'candle'},
+  ];
+  items.forEach(({x,y,s,k})=>drawMobi(x,y,s,k));
+
+  // vignette
+  const v=rctx.createRadialGradient(W/2,ROOM_H*.5,ROOM_H*.1,W/2,ROOM_H*.5,ROOM_H*.85);
+  v.addColorStop(0,'transparent'); v.addColorStop(1,'rgba(0,0,0,.55)');
+  rctx.fillStyle=v; rctx.fillRect(0,0,W,ROOM_H);
+}
+
+function drawMobi(cx,cy,s,k){
+  rctx.save(); rctx.translate(cx,cy);
+  const p=(x,y,c)=>{rctx.fillStyle=c;rctx.fillRect(x*s,y*s,s,s)};
+  if(k==='rose'){
+    rctx.fillStyle='rgba(0,0,0,.09)';
+    rctx.beginPath();rctx.ellipse(0,s*3,s*2.5,s*.7,0,0,Math.PI*2);rctx.fill();
+    p(-1,-3,'#ff4d8f');p(0,-3,'#ff4d8f');p(1,-3,'#ff4d8f');
+    p(-2,-2,'#ff69a0');p(-1,-2,'#ff1a6e');p(0,-2,'#ff1a6e');p(1,-2,'#ff69a0');p(2,-2,'#ff69a0');
+    p(-1,-1,'#ff69a0');p(0,-1,'#ee1060');p(1,-1,'#ff4d8f');
+    p(0,0,'#ff85b3');p(1,0,'#ff4d8f');
+    p(0,1,'#2a8a3e');p(0,2,'#2a8a3e');p(-1,2,'#1f6e30');
+  } else if(k==='heart'){
+    rctx.fillStyle='rgba(0,0,0,.08)';
+    rctx.beginPath();rctx.ellipse(0,s*2.6,s*3,s*.65,0,0,Math.PI*2);rctx.fill();
+    [[-2,-1],[2,-1],[-3,0],[-2,0],[-1,0],[0,0],[1,0],[2,0],[3,0],
+     [-3,1],[-2,1],[-1,1],[0,1],[1,1],[2,1],[3,1],
+     [-2,2],[-1,2],[0,2],[1,2],[2,2],[-1,3],[0,3],[1,3],[0,4]]
+     .forEach(([x,y])=>p(x,y,'#ff85b3'));
+    [[-2,-1],[-1,0]].forEach(([x,y])=>p(x,y,'#ffb6d9'));
+  } else if(k==='candle'){
+    rctx.fillStyle='rgba(0,0,0,.08)';
+    rctx.beginPath();rctx.ellipse(0,s*3,s*2,s*.55,0,0,Math.PI*2);rctx.fill();
+    p(0,-3,'#ffee44');p(0,-2,'#ffcc00');p(-1,-2,'#ffa500');
+    [[-1,-1],[0,-1],[1,-1],[-1,0],[0,0],[1,0],[-1,1],[0,1],[1,1],[-1,2],[0,2],[1,2]]
+     .forEach(([x,y])=>p(x,y,x===1?'#ff85a2':'#ffb6c1'));
+  }
+  rctx.restore();
+}
+
+// ═══════════════════════════════════════
+//  CHARACTER RENDERING
+// ═══════════════════════════════════════
+const charsLayer=document.getElementById('chars-layer');
+const S={
+  eKey:'eStand',eX:0,eY:0,
+  dKey:'dStand',dX:0,dY:0,dVisible:false,
+  waving:false,waveF:0,waveIv:null,
+};
+
+function renderChars(){
+  charsLayer.innerHTML='';
+  const eKey=S.waving?(S.waveF%6<3?'eWave1':'eWave2'):S.eKey;
+  if(IMG[eKey]) charsLayer.appendChild(mkImg(IMG[eKey],S.eX,S.eY));
+  if(S.dVisible&&IMG[S.dKey]) charsLayer.appendChild(mkImg(IMG[S.dKey],S.dX,S.dY));
+}
+
+function mkImg(imgEl,cx,cy){
+  const el=document.createElement('img');
+  el.src=imgEl.src; el.className='cimg';
+  el.style.height=CHAR_H+'px';
+  el.style.left=cx+'px';
+  el.style.top=(cy-CHAR_H)+'px';
+  return el;
+}
+
+// ═══════════════════════════════════════
+//  ANIMATIONS
+// ═══════════════════════════════════════
+function walkEliza(onDone){
+  S.eX=eFX; S.eY=-30; S.eKey='eWalk1';
+  let f=0;
+  (function step(){
+    if(S.eY<eFY){
+      S.eY=Math.min(S.eY+3.5,eFY); f++;
+      S.eKey=Math.floor(f/6)%2===0?'eWalk1':'eWalk2';
+      renderChars(); requestAnimationFrame(step);
+    } else {
+      S.eY=eFY; S.eKey='eStand'; renderChars(); onDone();
+    }
+  })();
+}
+
+function walkDylan(onDone){
+  S.dX=W+80; S.dY=dFY; S.dKey='dWalk1'; S.dVisible=true;
+  let f=0;
+  (function step(){
+    if(S.dX>dFX){
+      S.dX=Math.max(S.dX-3.5,dFX); f++;
+      S.dKey=Math.floor(f/6)%2===0?'dWalk1':'dWalk2';
+      renderChars(); requestAnimationFrame(step);
+    } else {
+      S.dX=dFX; S.dKey='dStand'; renderChars(); onDone();
+    }
+  })();
+}
+
+function waveOn(){
+  S.waving=true; S.waveF=0;
+  S.waveIv=setInterval(()=>{S.waveF++;renderChars();},160);
+}
+function waveOff(){
+  if(S.waveIv){clearInterval(S.waveIv);S.waveIv=null;}
+  S.waving=false; renderChars();
+}
+
+// ═══════════════════════════════════════
+//  CHAT
+// ═══════════════════════════════════════
+const tapHint=document.getElementById('tap-hint');
+let isTyping=false;
+const eBubbles=[], dBubbles=[];
+const BUBBLE_MAX=3;
+
+function renderBubbles(){
+  const layer=document.getElementById('bubbles-layer');
+  layer.innerHTML='';
+  placeStack(layer,eBubbles,S.eX,S.eY-CHAR_H);
+  if(S.dVisible) placeStack(layer,dBubbles,S.dX,S.dY-CHAR_H);
+}
+
+function placeStack(layer,arr,cx,headTop){
+  const GAP=58;
+  arr.forEach((b,i)=>{
+    const fromBottom=arr.length-1-i;
+    const el=makeBubble(b,fromBottom===0);
+    el.style.left=cx+'px';
+    el.style.top=(headTop-14-fromBottom*GAP)+'px';
+    layer.appendChild(el);
+  });
+}
+
+function makeBubble(b,isLatest){
+  const isE=b.who==='e';
+  const div=document.createElement('div');
+  div.className='bubble'+(isLatest?' bubble-latest':'');
+  const av=document.createElement('div'); av.className='bav';
+  const avK=isE?'eStand':'dStand';
+  if(IMG[avK]){const ai=document.createElement('img');ai.src=IMG[avK].src;av.appendChild(ai);}
+  const rt=document.createElement('div'); rt.style.cssText='flex:1;min-width:0';
+  const nm=document.createElement('div'); nm.className='bubble-name '+(isE?'bubble-name-e':'bubble-name-d'); nm.textContent=isE?'eliza:':'dylan:';
+  const tx=document.createElement('div'); tx.className='bubble-txt'; tx.textContent=b.typed;
+  rt.appendChild(nm); rt.appendChild(tx); div.appendChild(av); div.appendChild(rt);
+  return div;
+}
+
+function addMsg(who,text,onDone){
+  const arr=who==='e'?eBubbles:dBubbles;
+  const entry={who,typed:''};
+  arr.push(entry);
+  if(arr.length>BUBBLE_MAX) arr.shift();
+  isTyping=true;
+  let i=0;
+  (function typeNext(){
+    if(i<text.length){entry.typed+=text[i++];renderBubbles();setTimeout(typeNext,36);}
+    else{isTyping=false;if(onDone)onDone();}
+  })();
+}
+
+// ═══════════════════════════════════════
+//  SCRIPT RUNNER
+// ═══════════════════════════════════════
+let scriptIdx=0, waitTap=false, pendingEntry=null;
+
+function runNext(){
+  if(scriptIdx>=SCRIPT.length) return;
+  const e=SCRIPT[scriptIdx++];
+  switch(e.t){
+    case 'walk_e':  walkEliza(()=>runNext()); break;
+    case 'walk_d':  walkDylan(()=>runNext()); break;
+    case 'wave_on': waveOn(); runNext(); break;
+    case 'wave_off':waveOff(); runNext(); break;
+    case 'pause':   setTimeout(()=>runNext(),e.ms||500); break;
+    case 'sprites':
+      S.eKey=e.eKey; S.dKey=e.dKey; renderChars();
+      setTimeout(()=>runNext(),200); break;
+    case 'msg':
+      if(e.tap){
+        waitTap=true; pendingEntry=e;
+        tapHint.style.display='block'; return;
+      }
+      addMsg(e.who,e.text,()=>setTimeout(()=>runNext(),280)); break;
+    case 'end':
+      tapHint.style.display='none';
+      setInterval(spawnHeart,1800); break;
+  }
+}
+
+function handleTap(){
+  if(isTyping||!waitTap) return;
+  waitTap=false; tapHint.style.display='none';
+  const e=pendingEntry; pendingEntry=null;
+  addMsg(e.who,e.text,()=>setTimeout(()=>runNext(),220));
+}
+
+// ═══════════════════════════════════════
+//  HEARTS
+// ═══════════════════════════════════════
+function spawnHeart(){
+  const h=document.createElement('div');
+  h.className='fh';
+  h.textContent=['♡','♥','💕','💖','🌸','✨'][Math.floor(Math.random()*6)];
+  h.style.left=(Math.random()*90+5)+'%';
+  h.style.bottom=(48+Math.random()*80)+'px';
+  h.style.animationDuration=(2.6+Math.random()*1.5)+'s';
+  document.getElementById('game').appendChild(h);
+  setTimeout(()=>h.remove(),4200);
+}
+
+// ═══════════════════════════════════════
+//  START
+// ═══════════════════════════════════════
+let gameStarted=false, musicOn=false;
+
+async function startGame(){
+  if(gameStarted) return;
+  gameStarted=true;
+  document.getElementById('start').style.display='none';
+  const music=document.getElementById('music');
+  try{music.volume=.45;await music.play();musicOn=true;}catch(e){}
+  S.eX=eFX; S.eY=-100;
+  renderChars();
+  runNext();
+}
+
+function onTap(){
+  if(!gameStarted) return;
+  if(!musicOn){document.getElementById('music').play().then(()=>musicOn=true).catch(()=>{});}
+  handleTap();
+}
+
+// ═══════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════
+async function init(){
+  calcLayout(); drawRoom(); renderChars();
+  window.addEventListener('resize',()=>{calcLayout();drawRoom();renderChars();});
+  await loadImgs();
+  const startEl=document.getElementById('start');
+  startEl.addEventListener('click',startGame);
+  startEl.addEventListener('touchend',e=>{e.preventDefault();startGame();});
+  const game=document.getElementById('game');
+  game.addEventListener('click',onTap);
+  game.addEventListener('touchend',e=>{if(e.target.closest('#start'))return;e.preventDefault();onTap();});
+}
+window.addEventListener('DOMContentLoaded',init);
+</script>
+</body>
+</html>
